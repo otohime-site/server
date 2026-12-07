@@ -22,6 +22,12 @@ object_relationships:
         remote_table:
           name: dx_intl_players
           schema: public
+computed_fields:
+  - name: updated_at
+    definition:
+      function:
+        name: dx_intl_scores_with_history_updated_at
+        schema: public
 select_permissions:
   - role: anonymous
     permission:
@@ -37,6 +43,8 @@ select_permissions:
         - max_dx_score
         - start
         - end
+      computed_fields:
+        - updated_at
       filter:
         dx_intl_player:
           private:
@@ -55,6 +63,8 @@ select_permissions:
         - end
         - start
         - song_id
+      computed_fields:
+        - updated_at
       filter:
         _or:
           - dx_intl_player:

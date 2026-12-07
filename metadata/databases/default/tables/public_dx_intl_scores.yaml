@@ -16,6 +16,12 @@ object_relationships:
   - name: dx_intl_player
     using:
       foreign_key_constraint_on: player_id
+computed_fields:
+  - name: updated_at
+    definition:
+      function:
+        name: dx_intl_scores_updated_at
+        schema: public
 insert_permissions:
   - role: importer
     permission:
@@ -48,6 +54,8 @@ select_permissions:
         - end
         - start
         - song_id
+      computed_fields:
+        - updated_at
       filter:
         dx_intl_player:
           private:
@@ -66,6 +74,8 @@ select_permissions:
         - end
         - start
         - song_id
+      computed_fields:
+        - updated_at
       filter:
         _or:
           - dx_intl_player:
