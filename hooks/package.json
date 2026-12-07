@@ -10,16 +10,16 @@
     "@hono/node-server": "^2.1.11",
     "@otohime-site/parser": "^26.11.0",
     "fetch-cookie": "^3.2.0",
-    "hono": "^4.13.22",
-    "jose": "^6.2.18",
+    "hono": "^4.13.23",
+    "jose": "^6.3.0",
     "linkedom": "^0.18.15",
-    "postgres": "^4.1.1"
+    "postgres": "^4.2.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
-    "eslint": "^10.15.0",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
     "prettier-plugin-organize-imports": "^4.3.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0"
