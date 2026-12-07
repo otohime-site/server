@@ -1,15 +1,18 @@
-// System versioning of dx_intl_records / dx_intl_scores (trigger-based, see
-// migrations/default/1795241435242_replace_periods_with_triggers) and the removal
+// System versioning of dx_intl_records / dx_intl_scores (trigger-based, see the
+// baseline migration, migrations/default/1795720325269_init) and the removal
 // of a deleted player's history. Needs TEST_DATABASE_URL, see tests/database.ts.
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 import type { Sql, TransactionSql } from "postgres"
 
 import { createDatabase, skip, type TestDatabase } from "./database.ts"
+import { songId } from "./songs.ts"
 
 let db: TestDatabase
 let sql: Sql
 let players = 0
+
+const song = songId("Song")
 
 /** A connection or a transaction. */
 type Q = Sql | TransactionSql
@@ -18,11 +21,11 @@ before(async () => {
   if (skip) return
   db = await createDatabase()
   sql = db.sql
-  await sql`INSERT INTO dx_intl_songs (id, category, title, "order") VALUES ('song', 1, 'Song', 1)`
-  await sql`INSERT INTO dx_intl_variants (song_id, deluxe, version, active) VALUES ('song', true, 1, true)`
+  await sql`INSERT INTO dx_intl_songs (id, category, title, "order") VALUES (${song}, 1, 'Song', 1)`
+  await sql`INSERT INTO dx_intl_variants (song_id, deluxe, version, active) VALUES (${song}, true, 1, true)`
   await sql`
     INSERT INTO dx_intl_charts (song_id, deluxe, difficulty, level, internal_lv)
-    VALUES ('song', true, 3, '13', 13.0), ('song', true, 4, '14', 14.0)`
+    VALUES (${song}, true, 3, '13', 13.0), (${song}, true, 4, '14', 14.0)`
 })
 after(async () => {
   await db?.drop()
@@ -52,7 +55,7 @@ const upsertScore = (
   difficulty = 3,
 ) => q`
   INSERT INTO dx_intl_scores (player_id, song_id, deluxe, difficulty, score, combo_flag, sync_flag, dx_score, max_dx_score)
-  VALUES (${playerId}, 'song', true, ${difficulty}, ${score}, '', '', ${Math.round(score * 10)}, 3000)
+  VALUES (${playerId}, ${song}, true, ${difficulty}, ${score}, '', '', ${Math.round(score * 10)}, 3000)
   ON CONFLICT ON CONSTRAINT dx_intl_scores_player_id_song_id_deluxe_difficulty_key DO UPDATE SET
     score = EXCLUDED.score, combo_flag = EXCLUDED.combo_flag, sync_flag = EXCLUDED.sync_flag,
     dx_score = EXCLUDED.dx_score, max_dx_score = EXCLUDED.max_dx_score`

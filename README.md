@@ -73,6 +73,20 @@ other's temporary instance.
 Score history (system versioning) is kept by plain PL/pgSQL triggers (see the baseline migration in `migrations/default/`), which replaced the [PERIODs](https://github.com/xocolatl/periods) extension:
 * Every change to `dx_intl_records` / `dx_intl_scores` moves the old version into `*_history`. `start` / `end` are always set by the database.
 * History rows cannot be updated. Deleting a player removes its history when the transaction commits.
+* Renaming a song changes its id (a hash of category and title). A plain `UPDATE dx_intl_songs SET id = …` cascades into `dx_intl_scores` as a change: every row of the song gets a new `start` (and `updated_at`) and a history row under the old id. Rename in a migration with versioning off instead, and move the history along:
+
+  ```sql
+  ALTER TABLE dx_intl_scores DISABLE TRIGGER dx_intl_scores_system_time_generated_always;
+  ALTER TABLE dx_intl_scores DISABLE TRIGGER dx_intl_scores_system_time_write_history;
+  GRANT UPDATE ON dx_intl_scores_history TO CURRENT_USER;
+  UPDATE dx_intl_songs SET id = '<new id>', title = '<new title>' WHERE id = '<old id>';
+  UPDATE dx_intl_scores_history SET song_id = '<new id>' WHERE song_id = '<old id>';
+  REVOKE UPDATE ON dx_intl_scores_history FROM CURRENT_USER;
+  ALTER TABLE dx_intl_scores ENABLE TRIGGER dx_intl_scores_system_time_write_history;
+  ALTER TABLE dx_intl_scores ENABLE TRIGGER dx_intl_scores_system_time_generated_always;
+  ```
+
+  `hooks/tests/dx-score.test.ts` runs the same statements ("a song renamed as the README says …").
 * A full `pg_dump` / `pg_restore` is safe, as triggers are created after the data. A data-only restore needs `--disable-triggers` (or `session_replication_role = replica`), otherwise the triggers would reset every `start` / `end`.
 * The database is PostgreSQL 19 (`docker-db/`). The PostgreSQL 16 database it was upgraded from is kept as the `db16` service (`--profile upgrade`) until its volume is removed; the scripts used for the upgrade are in the history (`git show 53f3a2b:scripts/pg19-upgrade/README.md`).
 

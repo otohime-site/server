@@ -1,22 +1,19 @@
-// dx_score / max_dx_score on dx_intl_scores (see
-// migrations/default/1795283713177_dx_intl_scores_dx_score), and the
+// dx_score / max_dx_score on dx_intl_scores (see the baseline migration,
+// migrations/default/1795720325269_init), and the
 // updated_at computed field (see
 // migrations/default/1796662529644_dx_intl_scores_updated_at). Needs
 // TEST_DATABASE_URL, see tests/database.ts.
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 import type { Sql } from "postgres"
 
 import { createDatabase, skip, type TestDatabase } from "./database.ts"
+import { songId } from "./songs.ts"
 
 let db: TestDatabase
 let sql: Sql
 let players = 0
 
-// Song ids as hooks/src/fetch.ts makes them: sha256 of "<category>_<title>".
-const songId = (title: string) =>
-  createHash("sha256").update(`1_${title}`).digest("hex")
 const song = songId("Song")
 const songA = songId("Song A")
 const songB = songId("Song B")
@@ -365,5 +362,44 @@ describe("updated_at", { skip }, () => {
     const rows = await current(p)
     assert.deepEqual(rows[songX].updated_at, t2)
     assert.deepEqual(rows[songY].updated_at, ty)
+  })
+
+  test("a song renamed as the README says keeps its times and history", async () => {
+    const oldId = songId("Before Rename")
+    const newId = songId("After Rename")
+    await sql`INSERT INTO dx_intl_songs (id, category, title, "order") VALUES (${oldId}, 1, 'Before Rename', 3)`
+    await sql`INSERT INTO dx_intl_variants (song_id, deluxe, version, active) VALUES (${oldId}, true, 1, true)`
+    await sql`INSERT INTO dx_intl_charts (song_id, deluxe, difficulty, level) VALUES (${oldId}, true, 3, '13')`
+    const p = await newPlayer() // a legacy row, filled in after the rename
+    const t1 = await legacyAt(p, [oldId])
+    const q = await newPlayer() // a row with history from before the rename
+    await importAt(q, [play(oldId, 99, 2400)])
+    const tq = await importAt(q, [play(oldId, 100, 2430)])
+
+    // The procedure in README.md ("Score history"), as one migration runs it.
+    await sql.begin(async (tx) => {
+      await tx`ALTER TABLE dx_intl_scores DISABLE TRIGGER dx_intl_scores_system_time_generated_always`
+      await tx`ALTER TABLE dx_intl_scores DISABLE TRIGGER dx_intl_scores_system_time_write_history`
+      await tx`GRANT UPDATE ON dx_intl_scores_history TO CURRENT_USER`
+      await tx`UPDATE dx_intl_songs SET id = ${newId}, title = 'After Rename' WHERE id = ${oldId}`
+      await tx`UPDATE dx_intl_scores_history SET song_id = ${newId} WHERE song_id = ${oldId}`
+      await tx`REVOKE UPDATE ON dx_intl_scores_history FROM CURRENT_USER`
+      await tx`ALTER TABLE dx_intl_scores ENABLE TRIGGER dx_intl_scores_system_time_write_history`
+      await tx`ALTER TABLE dx_intl_scores ENABLE TRIGGER dx_intl_scores_system_time_generated_always`
+    })
+
+    assert.deepEqual((await current(p))[newId].start, t1)
+    assert.deepEqual((await current(q))[newId].start, tq)
+    assert.deepEqual(
+      (await withHistory(q, newId)).map((r) => r.dx_score),
+      [2400, 2430],
+    )
+    await importAt(p, [play(newId, 99, 2400)])
+    assert.deepEqual((await current(p))[newId].updated_at, t1)
+    // History is read-only again.
+    await assert.rejects(
+      sql`UPDATE dx_intl_scores_history SET score = 0 WHERE song_id = ${newId}`,
+      /permission denied/,
+    )
   })
 })
